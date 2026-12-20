@@ -221,13 +221,25 @@ const uint8_t requestedCV1Range =
             (static_cast<uint32_t>(physicalXValue) * 5u) / 4096u
         );
 
-// À l'entrée en position haute de Z, X doit retrouver la valeur
-// mémorisée avant de pouvoir modifier la plage de CV1 OUT.
+// Main en position haute de Z : sélection du quantizer.
+// 0 = aucun, 1 = chromatique, 2 = majeure, 3 = mineure,
+// 4 = pentatonique majeure, 5 = pentatonique mineure, 6 = dorien.
+const uint32_t quantizerZone =
+    (static_cast<uint32_t>(physicalMainValue) * 7u) / 4096u;
+const uint8_t requestedQuantizer =
+    static_cast<uint8_t>(quantizerZone > 6u ? 6u : quantizerZone);
+
+// À l'entrée en position haute de Z, les deux potentiomètres
+// doivent retrouver leurs réglages mémorisés avant de les modifier.
 if (mode == Up && previousMode != Up)
+{
     cv1RangePickupActive = true;
+    quantizerPickupActive = true;
+}
 
 if (mode == Up)
 {
+    // X : plage de CV1 OUT.
     if (cv1RangePickupActive)
     {
         if (requestedCV1Range == cv1RangeIndex)
@@ -236,6 +248,21 @@ if (mode == Up)
     else
     {
         cv1RangeIndex = requestedCV1Range;
+    }
+
+    // Main : type de quantification.
+    if (quantizerPickupActive)
+    {
+        if (requestedQuantizer == quantizerIndex)
+            quantizerPickupActive = false;
+    }
+    else if (requestedQuantizer != quantizerIndex)
+    {
+        quantizerIndex = requestedQuantizer;
+
+        // LED 6 : flash de 100 ms à chaque changement de gamme.
+        LedOn(5);
+        led6Remaining = SAMPLE_RATE / 10;
     }
 }
 
@@ -843,6 +870,14 @@ if (led5Remaining > 0)
         LedOff(4);
 }
 
+if (led6Remaining > 0)
+{
+    --led6Remaining;
+
+    if (led6Remaining == 0)
+        LedOff(5);
+}
+
         // ----------------------------------------------------
         // Enveloppe AD exponentielle
         // ----------------------------------------------------
@@ -1071,6 +1106,67 @@ uint8_t ReadTuringValue()
     // Déclenchement d'un pas
     // --------------------------------------------------------
 
+    // Quantification de CV1 OUT en 1V/octave, avec C comme tonique.
+    // Les bits représentent les degrés autorisés dans une octave.
+    int32_t QuantizeCV1Millivolts(
+        int32_t millivolts,
+        uint8_t selectedScale,
+        int32_t maximumMillivolts)
+    {
+        if (selectedScale == 0)
+            return millivolts;
+
+        static constexpr uint16_t scaleMasks[7] =
+        {
+            0x0000u, // 0 : aucun quantizer
+            0x0FFFu, // 1 : chromatique
+            (1u << 0) | (1u << 2) | (1u << 4) | (1u << 5)
+                | (1u << 7) | (1u << 9) | (1u << 11), // 2 : majeure
+            (1u << 0) | (1u << 2) | (1u << 3) | (1u << 5)
+                | (1u << 7) | (1u << 8) | (1u << 10), // 3 : mineure
+            (1u << 0) | (1u << 2) | (1u << 4)
+                | (1u << 7) | (1u << 9), // 4 : pentatonique majeure
+            (1u << 0) | (1u << 3) | (1u << 5)
+                | (1u << 7) | (1u << 10), // 5 : pentatonique mineure
+            (1u << 0) | (1u << 2) | (1u << 3) | (1u << 5)
+                | (1u << 7) | (1u << 9) | (1u << 10) // 6 : dorien
+        };
+
+        if (selectedScale > 6)
+            return millivolts;
+
+        const int32_t maximumSemitone =
+            (maximumMillivolts * 12) / 1000;
+
+        int32_t bestMillivolts = 0;
+        int32_t bestDistance = 0x7FFFFFFF;
+
+        // Recherche de la note de la gamme la plus proche.
+        for (int32_t note = 0; note <= maximumSemitone; ++note)
+        {
+            const uint8_t pitchClass =
+                static_cast<uint8_t>(note % 12);
+
+            if ((scaleMasks[selectedScale] & (1u << pitchClass)) == 0)
+                continue;
+
+            // 12 demi-tons par volt. Arrondi au millivolt.
+            const int32_t noteMillivolts =
+                (note * 1000 + 6) / 12;
+
+            const int32_t distance =
+                abs(millivolts - noteMillivolts);
+
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                bestMillivolts = noteMillivolts;
+            }
+        }
+
+        return bestMillivolts;
+    }
+
     void PlayStep(int32_t mainValue, int32_t yValue)
     {
         uint8_t sequenceValue;
@@ -1111,7 +1207,16 @@ const int32_t cv1MaximumMillivolts =
 const int32_t cvMillivolts =
     (sequencerCV * cv1MaximumMillivolts) / 2047;
 
-CVOut1Millivolts(cvMillivolts);
+// Le quantizer agit uniquement sur CV1 OUT.
+// sequencerCV reste inchangé pour préserver le crossfader.
+const int32_t quantizedCVMillivolts =
+    QuantizeCV1Millivolts(
+        cvMillivolts,
+        quantizerIndex,
+        cv1MaximumMillivolts
+    );
+
+CVOut1Millivolts(quantizedCVMillivolts);
 
         // En mode Down, tous les pas sont joués.
         // Y contrôle alors le tempo et non le Skip.
@@ -1207,6 +1312,7 @@ uint32_t led2Remaining = 0;
 uint32_t led3Remaining = 0;
 uint32_t led4Remaining = 0;
 uint32_t led5Remaining = 0;
+uint32_t led6Remaining = 0;
 uint32_t midiLedTicks = 0;
 
     float envelope = 0.0f;
@@ -1217,6 +1323,11 @@ uint32_t midiLedTicks = 0;
     // 0-5V est la valeur par défaut.
     uint8_t cv1RangeIndex = 4;
     bool cv1RangePickupActive = true;
+
+    // Quantizer CV1 OUT : 0 = aucun, 1 = chromatique, ... 6 = dorien.
+    // Aucun quantizer est le réglage par défaut.
+    uint8_t quantizerIndex = 0;
+    bool quantizerPickupActive = true;
 
     ClockSource currentClockSource = ClockSource::None;
     bool midiActiveCached = false;
