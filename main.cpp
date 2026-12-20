@@ -441,9 +441,9 @@ const bool externalControlSelected =
 if (mode == Down && externalControlSelected)
 {
     const uint32_t yZone =
-        (static_cast<uint32_t>(yValue) * 11u) / 4096u;
+        (static_cast<uint32_t>(yValue) * 10u) / 4096u;
     const uint8_t requestedRatioIndex =
-        static_cast<uint8_t>(yZone > 10u ? 10u : yZone);
+        static_cast<uint8_t>(yZone > 9u ? 9u : yZone);
 
     // Pickup : le rapport reste à sa valeur mémorisée
     // jusqu'à ce que Y rejoigne sa zone.
@@ -651,10 +651,10 @@ stepPeriodSamples = internalPeriod;
     // Pulse 1 reçoit une horloge à 24 PPQN :
     // 24 impulsions d'entrée correspondent à une noire.
     // Les rapports de Y s'appliquent ensuite à cette noire.
-    static constexpr uint8_t ratioDenominators[11] =
-        {32, 16, 8, 4, 2, 1, 1, 1, 1, 1, 1};
-    static constexpr uint8_t ratioNumerators[11] =
-        {1, 1, 1, 1, 1, 1, 2, 4, 8, 16, 32};
+    static constexpr uint8_t ratioDenominators[10] =
+        {1, 16, 8, 4, 2, 1, 1, 1, 1, 1};
+    static constexpr uint8_t ratioNumerators[10] =
+        {1, 1, 1, 1, 1, 1, 2, 4, 8, 16};
 
     uint32_t ratioNumerator = ratioNumerators[externalRatioIndex];
     uint32_t ratioDenominator = ratioDenominators[externalRatioIndex];
@@ -1334,8 +1334,8 @@ bool controlPickupInitialized = false;
     bool externalPpqnReferenceSeen = false;
     uint32_t externalDivisionPulseCount = 0; // Noires depuis le dernier reset de rapport.
     uint32_t externalIntermediateStepsRemaining = 0;
-    uint8_t externalRatioIndex = 5; // ×1 par défaut au démarrage.
-    uint8_t externalPendingRatioIndex = 5;
+    uint8_t externalRatioIndex = 0; // Mode direct par défaut au démarrage.
+    uint8_t externalPendingRatioIndex = 0;
     bool externalRatioPickupActive = true;
     bool externalRatioResetPending = false;
     bool externalPulseSeen = false; 
