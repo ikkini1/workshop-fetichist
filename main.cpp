@@ -479,6 +479,16 @@ previousMode = mode;
             envelope = 0.0f;
             CVOut2Millivolts(0);
 
+            // En mode Stop, le moteur retourne avant la gestion générale
+            // des LEDs : on décompte donc ici le flash de la LED 6.
+            if (led6Remaining > 0)
+            {
+                --led6Remaining;
+
+                if (led6Remaining == 0)
+                    LedOff(5);
+            }
+
             return;
         }
 
