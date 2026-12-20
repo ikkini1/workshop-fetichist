@@ -289,9 +289,12 @@ if (previousMode == Middle && mode == Down)
     xPickupActive = true;
 }
 
-// Retour des Effets vers Play.
-if (previousMode == Down && mode == Middle)
+// À chaque entrée en mode Play, les potentiomètres Main et X
+// doivent retrouver les valeurs mémorisées avant de reprendre le contrôle.
+if (mode == Middle && previousMode != Middle)
 {
+    mainPickupTarget = sequencerMainValue;
+    xPickupTarget = sequencerXValue;
     mainPickupActive = true;
     xPickupActive = true;
 }
@@ -321,14 +324,9 @@ if (mode == Middle)
     }
 }
 
-// En mode Stop, on prépare une reprise sans saut.
-if (mode == Up)
-{
-    sequencerMainValue = physicalMainValue;
-    sequencerXValue = physicalXValue;
-    mainPickupActive = false;
-    xPickupActive = false;
-}
+// En mode Stop, les valeurs du séquenceur restent mémorisées.
+// X peut être utilisé pour régler la plage de CV1 OUT sans écraser
+// la valeur X mémorisée pour le crossfader.
 
         // Initialise la mémoire du Skip au démarrage.
 // Initialisation des valeurs mémorisées.
@@ -349,17 +347,22 @@ if (!skipValueInitialized)
     skipValueInitialized = true;
 }
 
-// Passage de Play à Tempo.
-if (previousMode == Middle && mode == Down)
+// À chaque entrée en mode Tempo / Clock, Y doit retrouver
+// le réglage mémorisé avant de pouvoir le modifier.
+if (mode == Down && previousMode != Down)
 {
     tempoPickupTarget =
         static_cast<int32_t>(((currentBpm - 20) * 4095) / 280);
 
     tempoPickupActive = true;
+
+    // Le rapport d'horloge externe doit lui aussi retrouver
+    // sa zone mémorisée avant toute modification.
+    externalRatioPickupActive = true;
 }
 
-// Passage de Tempo à Play.
-if (previousMode == Down && mode == Middle)
+// À chaque entrée en mode Play, Y retrouve la valeur Skip mémorisée.
+if (mode == Middle && previousMode != Middle)
 {
     skipPickupTarget = skipValue;
     skipPickupActive = true;
