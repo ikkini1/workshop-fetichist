@@ -595,6 +595,11 @@ stepPeriodSamples = internalPeriod;
             ++externalPpqnPulseCount;
         }
 
+        // Le mode direct (Y au minimum) transmet chaque impulsion
+        // entrante au séquenceur, sans attendre la division PPQN par 24.
+        if (externalRatioIndex == 0)
+            stepEvent = true;
+
         if (externalPpqnReferenceSeen &&
             externalPpqnPulseCount >= 24u)
         {
@@ -627,7 +632,15 @@ stepPeriodSamples = internalPeriod;
                 externalPulseSeen = false;
             }
 
-            if (ratioDenominator > 1)
+            if (externalRatioIndex == 0)
+            {
+                // Mode direct : l'impulsion de frontière a déjà
+                // déclenché un pas, comme toutes les autres impulsions.
+                externalDivisionPulseCount = 0;
+                externalIntermediateStepsRemaining = 0;
+                externalPulseSeen = false;
+            }
+            else if (ratioDenominator > 1)
             {
                 // Division : compter les noires de référence.
                 ++externalDivisionPulseCount;
