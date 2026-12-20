@@ -371,11 +371,12 @@ if (mode == Down && externalControlSelected)
         if (requestedRatioIndex == externalRatioIndex)
             externalRatioPickupActive = false;
     }
-    else if (requestedRatioIndex != externalRatioIndex)
+    else if (!externalRatioResetPending &&
+             requestedRatioIndex != externalRatioIndex)
     {
-        // Le nouveau rapport sera appliqué sur la prochaine frontière
-        // de noire, déterminée par le compteur PPQN indépendant.
-        externalRatioIndex = requestedRatioIndex;
+        // Mémorise le nouveau rapport : il sera appliqué à la
+        // prochaine frontière de noire (24 impulsions PPQN).
+        externalPendingRatioIndex = requestedRatioIndex;
         externalRatioResetPending = true;
     }
 }
@@ -584,7 +585,21 @@ stepPeriodSamples = internalPeriod;
             // sur une frontière de noire, jamais au milieu d'une noire.
             if (externalRatioResetPending)
             {
+                externalRatioIndex = externalPendingRatioIndex;
                 externalRatioResetPending = false;
+
+                // Le nouveau rapport devient actif à cette frontière.
+                ratioNumerator = ratioNumerators[externalRatioIndex];
+                ratioDenominator = ratioDenominators[externalRatioIndex];
+
+                if (doubleSpeed)
+                {
+                    if (ratioDenominator > 1)
+                        ratioDenominator /= 2;
+                    else
+                        ratioNumerator *= 2;
+                }
+
                 externalDivisionPulseCount = 0;
                 externalIntermediateStepsRemaining = 0;
                 externalSubstepPeriod = 0;
@@ -1105,6 +1120,7 @@ bool controlPickupInitialized = false;
     uint32_t externalDivisionPulseCount = 0; // Noires depuis le dernier reset de rapport.
     uint32_t externalIntermediateStepsRemaining = 0;
     uint8_t externalRatioIndex = 5; // ×1 par défaut au démarrage.
+    uint8_t externalPendingRatioIndex = 5;
     bool externalRatioPickupActive = true;
     bool externalRatioResetPending = false;
     bool externalPulseSeen = false; 
