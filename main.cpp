@@ -376,6 +376,8 @@ if (mode == Down && externalControlSelected)
         externalRatioIndex = requestedRatioIndex;
         externalDivisionPulseCount = 0;
         externalIntermediateStepsRemaining = 0;
+        lastExternalPulseSample = 0;
+        externalPulseSeen = false;
     }
 }
 else if (mode == Down)
