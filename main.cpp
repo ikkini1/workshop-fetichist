@@ -441,9 +441,9 @@ const bool externalControlSelected =
 if (mode == Down && externalControlSelected)
 {
     const uint32_t yZone =
-        (static_cast<uint32_t>(yValue) * 10u) / 4096u;
+        (static_cast<uint32_t>(yValue) * 8u) / 4096u;
     const uint8_t requestedRatioIndex =
-        static_cast<uint8_t>(yZone > 9u ? 9u : yZone);
+        static_cast<uint8_t>(yZone > 7u ? 7u : yZone);
 
     // Pickup : le rapport reste à sa valeur mémorisée
     // jusqu'à ce que Y rejoigne sa zone.
@@ -651,10 +651,10 @@ stepPeriodSamples = internalPeriod;
     // Pulse 1 reçoit une horloge à 24 PPQN :
     // 24 impulsions d'entrée correspondent à une noire.
     // Les rapports de Y s'appliquent ensuite à cette noire.
-    static constexpr uint8_t ratioDenominators[10] =
-        {1, 16, 8, 4, 2, 1, 1, 1, 1, 1};
-    static constexpr uint8_t ratioNumerators[10] =
-        {1, 1, 1, 1, 1, 1, 2, 4, 8, 16};
+    static constexpr uint8_t ratioDenominators[8] =
+        {1, 8, 4, 2, 1, 1, 1, 1};
+    static constexpr uint8_t ratioNumerators[8] =
+        {1, 1, 1, 1, 1, 2, 4, 8};
 
     uint32_t ratioNumerator = ratioNumerators[externalRatioIndex];
     uint32_t ratioDenominator = ratioDenominators[externalRatioIndex];
