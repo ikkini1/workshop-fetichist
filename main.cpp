@@ -371,9 +371,11 @@ if (mode == Down && externalControlSelected)
         if (requestedRatioIndex == externalRatioIndex)
             externalRatioPickupActive = false;
     }
-    else
+    else if (requestedRatioIndex != externalRatioIndex)
     {
         externalRatioIndex = requestedRatioIndex;
+        externalDivisionPulseCount = 0;
+        externalIntermediateStepsRemaining = 0;
     }
 }
 else if (mode == Down)
@@ -569,6 +571,7 @@ stepPeriodSamples = internalPeriod;
         if (ratioDenominator > 1)
         {
             // Division : un pas toutes les N impulsions reçues.
+            externalIntermediateStepsRemaining = 0;
             ++externalDivisionPulseCount;
             if (externalDivisionPulseCount >= ratioDenominator)
             {
@@ -578,6 +581,8 @@ stepPeriodSamples = internalPeriod;
         }
         else
         {
+            externalDivisionPulseCount = 0;
+
             // Multiplication : un pas sur l'impulsion reçue,
             // puis des pas intermédiaires calculés sur sa période.
             stepEvent = true;
