@@ -371,8 +371,16 @@ if (mode == Down && externalControlSelected)
         if (requestedRatioIndex == externalRatioIndex)
             externalRatioPickupActive = false;
     }
-    else if (!externalRatioResetPending &&
-             requestedRatioIndex != externalRatioIndex)
+    else if (externalRatioResetPending)
+    {
+        // Tant que la prochaine noire n'est pas arrivée, Y peut encore
+        // modifier le rapport demandé. Revenir au rapport actif annule
+        // le changement en attente.
+        externalPendingRatioIndex = requestedRatioIndex;
+        externalRatioResetPending =
+            (requestedRatioIndex != externalRatioIndex);
+    }
+    else if (requestedRatioIndex != externalRatioIndex)
     {
         // Mémorise le nouveau rapport : il sera appliqué à la
         // prochaine frontière de noire (24 impulsions PPQN).
