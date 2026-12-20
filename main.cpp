@@ -373,11 +373,10 @@ if (mode == Down && externalControlSelected)
     }
     else if (requestedRatioIndex != externalRatioIndex)
     {
+        // Le nouveau rapport sera appliqué sur la prochaine frontière
+        // de noire, déterminée par le compteur PPQN indépendant.
         externalRatioIndex = requestedRatioIndex;
-        externalDivisionPulseCount = 0;
-        externalIntermediateStepsRemaining = 0;
-        lastExternalPulseSample = 0;
-        externalPulseSeen = false;
+        externalRatioResetPending = true;
     }
 }
 else if (mode == Down)
@@ -478,8 +477,10 @@ if (source != ClockSource::Midi
             nextExternalStepSample = 0;
             externalSubstepPeriod = 0;
             externalPulseSeen = false;
+            externalPpqnPulseCount = 0;
             externalDivisionPulseCount = 0;
             externalIntermediateStepsRemaining = 0;
+            externalRatioResetPending = false;
 
             if (source == ClockSource::External)
                 externalRatioPickupActive = true;
@@ -571,48 +572,68 @@ stepPeriodSamples = internalPeriod;
         LedOn(3);
         led4Remaining = 480;
 
-        ++externalDivisionPulseCount;
+        // Référence indépendante du rapport : une noire toutes les
+        // 24 impulsions reçues sur Pulse 1 (horloge 24 PPQN).
+        ++externalPpqnPulseCount;
 
-        if (ratioDenominator > 1)
+        if (externalPpqnPulseCount >= 24u)
         {
-            // Division : un pas toutes les 24 × N impulsions PPQN.
-            const uint32_t pulsesPerStep = 24u * ratioDenominator;
-            externalIntermediateStepsRemaining = 0;
+            externalPpqnPulseCount = 0;
 
-            if (externalDivisionPulseCount >= pulsesPerStep)
+            // Un changement de rapport est appliqué uniquement ici,
+            // sur une frontière de noire, jamais au milieu d'une noire.
+            if (externalRatioResetPending)
             {
+                externalRatioResetPending = false;
                 externalDivisionPulseCount = 0;
-                stepEvent = true;
+                externalIntermediateStepsRemaining = 0;
+                externalSubstepPeriod = 0;
+                nextExternalStepSample = 0;
+                lastExternalPulseSample = 0;
+                externalPulseSeen = false;
             }
-        }
-        else if (externalDivisionPulseCount >= 24u)
-        {
-            // ×1 = un pas par noire (24 impulsions).
-            externalDivisionPulseCount = 0;
-            stepEvent = true;
 
-            // Multiplication : les pas supplémentaires sont répartis
-            // régulièrement entre deux noires mesurées.
-            if (lastExternalPulseSample != 0)
+            if (ratioDenominator > 1)
             {
-                const uint32_t beatPeriod =
-                    sampleCounter - lastExternalPulseSample;
+                // Division : compter les noires de référence.
+                ++externalDivisionPulseCount;
 
-                externalSubstepPeriod =
-                    beatPeriod / ratioNumerator;
+                if (externalDivisionPulseCount >= ratioDenominator)
+                {
+                    externalDivisionPulseCount = 0;
+                    stepEvent = true;
+                }
 
-                if (externalSubstepPeriod < 1)
-                    externalSubstepPeriod = 1;
-
-                externalIntermediateStepsRemaining =
-                    ratioNumerator - 1u;
-
-                nextExternalStepSample =
-                    sampleCounter + externalSubstepPeriod;
+                externalIntermediateStepsRemaining = 0;
             }
+            else
+            {
+                // ×1 = un pas à chaque noire de référence.
+                stepEvent = true;
 
-            lastExternalPulseSample = sampleCounter;
-            externalPulseSeen = true;
+                // Multiplication : répartir les pas supplémentaires
+                // régulièrement entre deux noires mesurées.
+                if (lastExternalPulseSample != 0)
+                {
+                    const uint32_t beatPeriod =
+                        sampleCounter - lastExternalPulseSample;
+
+                    externalSubstepPeriod =
+                        beatPeriod / ratioNumerator;
+
+                    if (externalSubstepPeriod < 1)
+                        externalSubstepPeriod = 1;
+
+                    externalIntermediateStepsRemaining =
+                        ratioNumerator - 1u;
+
+                    nextExternalStepSample =
+                        sampleCounter + externalSubstepPeriod;
+                }
+
+                lastExternalPulseSample = sampleCounter;
+                externalPulseSeen = true;
+            }
         }
     }
     else if (externalPulseSeen &&
@@ -1080,10 +1101,12 @@ bool controlPickupInitialized = false;
     uint32_t lastExternalPulseSample = 0;
     uint32_t nextExternalStepSample = 0;
     uint32_t externalSubstepPeriod = 0;
-    uint32_t externalDivisionPulseCount = 0;
+    uint32_t externalPpqnPulseCount = 0; // 24 impulsions = 1 noire.
+    uint32_t externalDivisionPulseCount = 0; // Noires depuis le dernier reset de rapport.
     uint32_t externalIntermediateStepsRemaining = 0;
     uint8_t externalRatioIndex = 5; // ×1 par défaut au démarrage.
     bool externalRatioPickupActive = true;
+    bool externalRatioResetPending = false;
     bool externalPulseSeen = false; 
 
     uint32_t lastMidiTicksSeen = 0;
