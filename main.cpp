@@ -229,12 +229,19 @@ const uint32_t quantizerZone =
 const uint8_t requestedQuantizer =
     static_cast<uint8_t>(quantizerZone > 6u ? 6u : quantizerZone);
 
-// À l'entrée en position haute de Z, les deux potentiomètres
-// doivent retrouver leurs réglages mémorisés avant de les modifier.
+// Y en position haute de Z : transposition de 0 à 11 demi-tons.
+const uint32_t transposeZone =
+    (static_cast<uint32_t>(yValue) * 12u) / 4096u;
+const uint8_t requestedTranspose =
+    static_cast<uint8_t>(transposeZone > 11u ? 11u : transposeZone);
+
+// À l'entrée en position haute de Z, les trois potentiomètres
+// retrouvent leurs réglages mémorisés avant de les modifier.
 if (mode == Up && previousMode != Up)
 {
     cv1RangePickupActive = true;
     quantizerPickupActive = true;
+    transposePickupActive = true;
 }
 
 if (mode == Up)
@@ -261,6 +268,21 @@ if (mode == Up)
         quantizerIndex = requestedQuantizer;
 
         // LED 6 : flash de 100 ms à chaque changement de gamme.
+        LedOn(5);
+        led6Remaining = SAMPLE_RATE / 10;
+    }
+
+    // Y : transposition chromatique, avec pickup indépendant.
+    if (transposePickupActive)
+    {
+        if (requestedTranspose == transposeIndex)
+            transposePickupActive = false;
+    }
+    else if (requestedTranspose != transposeIndex)
+    {
+        transposeIndex = requestedTranspose;
+
+        // LED 6 : même indication de 100 ms que pour le Main.
         LedOn(5);
         led6Remaining = SAMPLE_RATE / 10;
     }
@@ -1226,7 +1248,17 @@ const int32_t quantizedCVMillivolts =
         cv1MaximumMillivolts
     );
 
-CVOut1Millivolts(quantizedCVMillivolts - 6);
+// Ajoute la transposition après la quantification : 12 demi-tons = 1V.
+// La sortie reste limitée à la plage CV1 sélectionnée par X.
+const int32_t transposeMillivolts =
+    (static_cast<int32_t>(transposeIndex) * 1000 + 6) / 12;
+int32_t transposedCVMillivolts =
+    quantizedCVMillivolts + transposeMillivolts;
+
+if (transposedCVMillivolts > cv1MaximumMillivolts)
+    transposedCVMillivolts = cv1MaximumMillivolts;
+
+CVOut1Millivolts(transposedCVMillivolts - 6);
 
         // En mode Down, tous les pas sont joués.
         // Y contrôle alors le tempo et non le Skip.
@@ -1338,6 +1370,10 @@ uint32_t midiLedTicks = 0;
     // Aucun quantizer est le réglage par défaut.
     uint8_t quantizerIndex = 0;
     bool quantizerPickupActive = true;
+
+    // Transposition CV1 OUT : 0 = DO, ... 11 = SI.
+    uint8_t transposeIndex = 0;
+    bool transposePickupActive = true;
 
     ClockSource currentClockSource = ClockSource::None;
     bool midiActiveCached = false;
