@@ -353,9 +353,32 @@ if (mode == Middle)
     }
 }
 
-// Gestion du tempo en mode paramètre.
-if (mode == Down)
+// En mode Down, Y contrôle le tempo interne ou le rapport externe.
+const bool externalControlSelected =
+    !midiActiveCached && Connected(Pulse1);
+
+if (mode == Down && externalControlSelected)
 {
+    const uint32_t yZone =
+        (static_cast<uint32_t>(yValue) * 11u) / 4096u;
+    const uint8_t requestedRatioIndex =
+        static_cast<uint8_t>(yZone > 10u ? 10u : yZone);
+
+    // Pickup : le rapport reste à sa valeur mémorisée
+    // jusqu'à ce que Y rejoigne sa zone.
+    if (externalRatioPickupActive)
+    {
+        if (requestedRatioIndex == externalRatioIndex)
+            externalRatioPickupActive = false;
+    }
+    else
+    {
+        externalRatioIndex = requestedRatioIndex;
+    }
+}
+else if (mode == Down)
+{
+    // Comportement V1.0.0 conservé pour le tempo interne.
     if (tempoPickupActive)
     {
         if (abs(yValue - tempoPickupTarget) <= 16)
@@ -451,6 +474,11 @@ if (source != ClockSource::Midi
             nextExternalStepSample = 0;
             externalSubstepPeriod = 0;
             externalPulseSeen = false;
+            externalDivisionPulseCount = 0;
+            externalIntermediateStepsRemaining = 0;
+
+            if (source == ClockSource::External)
+                externalRatioPickupActive = true;
 
             // Évite de rejouer des ticks MIDI accumulés
             // avant le changement de source.
@@ -514,38 +542,75 @@ stepPeriodSamples = internalPeriod;
 
         else if (source == ClockSource::External)
 {
+    // Rapports de Y : ÷32, ÷16, ÷8, ÷4, ÷2, ×1,
+    // ×2, ×4, ×8, ×16, ×32.
+    static constexpr uint8_t ratioDenominators[11] =
+        {32, 16, 8, 4, 2, 1, 1, 1, 1, 1, 1};
+    static constexpr uint8_t ratioNumerators[11] =
+        {1, 1, 1, 1, 1, 1, 2, 4, 8, 16, 32};
+
+    uint32_t ratioNumerator = ratioNumerators[externalRatioIndex];
+    uint32_t ratioDenominator = ratioDenominators[externalRatioIndex];
+
+    // Pulse 2 conserve son rôle V1.0.0 de double vitesse.
+    if (doubleSpeed)
+    {
+        if (ratioDenominator > 1)
+            ratioDenominator /= 2;
+        else
+            ratioNumerator *= 2;
+    }
+
     if (PulseIn1RisingEdge())
     {
-        // Flash LED4 à chaque impulsion externe.
-LedOn(3);
-led4Remaining = 480;
-        // Mesure l'intervalle entre deux impulsions externes.
-        if (lastExternalPulseSample != 0)
+        LedOn(3);
+        led4Remaining = 480;
+
+        if (ratioDenominator > 1)
         {
-            const uint32_t externalPeriod =
-                sampleCounter - lastExternalPulseSample;
+            // Division : un pas toutes les N impulsions reçues.
+            ++externalDivisionPulseCount;
+            if (externalDivisionPulseCount >= ratioDenominator)
+            {
+                externalDivisionPulseCount = 0;
+                stepEvent = true;
+            }
+        }
+        else
+        {
+            // Multiplication : un pas sur l'impulsion reçue,
+            // puis des pas intermédiaires calculés sur sa période.
+            stepEvent = true;
 
-            // Divise l'intervalle en quatre ou huit pas.
-externalSubstepPeriod = externalPeriod / (doubleSpeed ? 8u : 4u);
+            if (lastExternalPulseSample != 0)
+            {
+                const uint32_t externalPeriod =
+                    sampleCounter - lastExternalPulseSample;
 
-            // Programme le prochain pas intermédiaire.
-            nextExternalStepSample =
-                sampleCounter + externalSubstepPeriod;
+                externalSubstepPeriod =
+                    externalPeriod / ratioNumerator;
+
+                if (externalSubstepPeriod < 1)
+                    externalSubstepPeriod = 1;
+
+                externalIntermediateStepsRemaining =
+                    ratioNumerator - 1u;
+
+                nextExternalStepSample =
+                    sampleCounter + externalSubstepPeriod;
+            }
         }
 
         lastExternalPulseSample = sampleCounter;
         externalPulseSeen = true;
-
-        // L'impulsion externe déclenche immédiatement un pas.
-        stepEvent = true;
     }
     else if (externalPulseSeen &&
+             externalIntermediateStepsRemaining > 0 &&
              externalSubstepPeriod > 0 &&
              sampleCounter >= nextExternalStepSample)
     {
-        // Déclenche les pas intermédiaires.
         stepEvent = true;
-
+        --externalIntermediateStepsRemaining;
         nextExternalStepSample += externalSubstepPeriod;
     }
 }
@@ -1004,6 +1069,10 @@ bool controlPickupInitialized = false;
     uint32_t lastExternalPulseSample = 0;
     uint32_t nextExternalStepSample = 0;
     uint32_t externalSubstepPeriod = 0;
+    uint32_t externalDivisionPulseCount = 0;
+    uint32_t externalIntermediateStepsRemaining = 0;
+    uint8_t externalRatioIndex = 5; // ×1 par défaut au démarrage.
+    bool externalRatioPickupActive = true;
     bool externalPulseSeen = false; 
 
     uint32_t lastMidiTicksSeen = 0;
