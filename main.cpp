@@ -544,8 +544,9 @@ stepPeriodSamples = internalPeriod;
 
         else if (source == ClockSource::External)
 {
-    // Rapports de Y : ÷32, ÷16, ÷8, ÷4, ÷2, ×1,
-    // ×2, ×4, ×8, ×16, ×32.
+    // Pulse 1 reçoit une horloge à 24 PPQN :
+    // 24 impulsions d'entrée correspondent à une noire.
+    // Les rapports de Y s'appliquent ensuite à cette noire.
     static constexpr uint8_t ratioDenominators[11] =
         {32, 16, 8, 4, 2, 1, 1, 1, 1, 1, 1};
     static constexpr uint8_t ratioNumerators[11] =
@@ -568,32 +569,35 @@ stepPeriodSamples = internalPeriod;
         LedOn(3);
         led4Remaining = 480;
 
+        ++externalDivisionPulseCount;
+
         if (ratioDenominator > 1)
         {
-            // Division : un pas toutes les N impulsions reçues.
+            // Division : un pas toutes les 24 × N impulsions PPQN.
+            const uint32_t pulsesPerStep = 24u * ratioDenominator;
             externalIntermediateStepsRemaining = 0;
-            ++externalDivisionPulseCount;
-            if (externalDivisionPulseCount >= ratioDenominator)
+
+            if (externalDivisionPulseCount >= pulsesPerStep)
             {
                 externalDivisionPulseCount = 0;
                 stepEvent = true;
             }
         }
-        else
+        else if (externalDivisionPulseCount >= 24u)
         {
+            // ×1 = un pas par noire (24 impulsions).
             externalDivisionPulseCount = 0;
-
-            // Multiplication : un pas sur l'impulsion reçue,
-            // puis des pas intermédiaires calculés sur sa période.
             stepEvent = true;
 
+            // Multiplication : les pas supplémentaires sont répartis
+            // régulièrement entre deux noires mesurées.
             if (lastExternalPulseSample != 0)
             {
-                const uint32_t externalPeriod =
+                const uint32_t beatPeriod =
                     sampleCounter - lastExternalPulseSample;
 
                 externalSubstepPeriod =
-                    externalPeriod / ratioNumerator;
+                    beatPeriod / ratioNumerator;
 
                 if (externalSubstepPeriod < 1)
                     externalSubstepPeriod = 1;
@@ -604,10 +608,10 @@ stepPeriodSamples = internalPeriod;
                 nextExternalStepSample =
                     sampleCounter + externalSubstepPeriod;
             }
-        }
 
-        lastExternalPulseSample = sampleCounter;
-        externalPulseSeen = true;
+            lastExternalPulseSample = sampleCounter;
+            externalPulseSeen = true;
+        }
     }
     else if (externalPulseSeen &&
              externalIntermediateStepsRemaining > 0 &&
