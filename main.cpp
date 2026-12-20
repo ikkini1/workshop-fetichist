@@ -1252,11 +1252,8 @@ const int32_t quantizedCVMillivolts =
 // La sortie reste limitée à la plage CV1 sélectionnée par X.
 const int32_t transposeMillivolts =
     (static_cast<int32_t>(transposeIndex) * 1000 + 6) / 12;
-int32_t transposedCVMillivolts =
+const int32_t transposedCVMillivolts =
     quantizedCVMillivolts + transposeMillivolts;
-
-if (transposedCVMillivolts > cv1MaximumMillivolts)
-    transposedCVMillivolts = cv1MaximumMillivolts;
 
 CVOut1Millivolts(transposedCVMillivolts - 6);
 
