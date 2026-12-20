@@ -634,8 +634,9 @@ stepPeriodSamples = internalPeriod;
 
             if (externalRatioIndex == 0)
             {
-                // Mode direct : l'impulsion de frontière a déjà
-                // déclenché un pas, comme toutes les autres impulsions.
+                // Mode direct : cette impulsion de frontière déclenche
+                // également un pas lors de l'entrée dans le mode direct.
+                stepEvent = true;
                 externalDivisionPulseCount = 0;
                 externalIntermediateStepsRemaining = 0;
                 externalPulseSeen = false;
