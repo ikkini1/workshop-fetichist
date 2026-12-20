@@ -210,6 +210,35 @@ const int32_t physicalMainValue = KnobVal(Main);
 const int32_t physicalXValue = KnobVal(X);
 const int32_t yValue = KnobVal(Y);
 
+// X en mode Stop : plage de CV1 OUT avec pickup indépendant.
+// 0 = 0-1V ... 4 = 0-5V. La valeur par défaut est 0-5V.
+const uint8_t requestedCV1Range =
+    static_cast<uint8_t>(
+        (static_cast<uint32_t>(physicalXValue) * 5u) / 4096u
+    ) > 4u
+        ? 4u
+        : static_cast<uint8_t>(
+            (static_cast<uint32_t>(physicalXValue) * 5u) / 4096u
+        );
+
+// À l'entrée en position haute de Z, X doit retrouver la valeur
+// mémorisée avant de pouvoir modifier la plage de CV1 OUT.
+if (mode == Up && previousMode != Up)
+    cv1RangePickupActive = true;
+
+if (mode == Up)
+{
+    if (cv1RangePickupActive)
+    {
+        if (requestedCV1Range == cv1RangeIndex)
+            cv1RangePickupActive = false;
+    }
+    else
+    {
+        cv1RangeIndex = requestedCV1Range;
+    }
+}
+
 // Gestion relative des effets en mode Down.
 if (mode == Down && previousMode != Down)
 {
@@ -1071,8 +1100,13 @@ if (requestedLength > 32u)
         // même si le pas est ensuite ignoré par le Skip.
         sequencerCV = (static_cast<int32_t>(sequenceValue) * 2047) / 255;
 
+// La plage sélectionnée par X en mode Stop ne modifie que CV1 OUT.
+// Le crossfader continue d'utiliser sequencerCV à pleine échelle.
+const int32_t cv1MaximumMillivolts =
+    (static_cast<int32_t>(cv1RangeIndex) + 1) * 1000;
+
 const int32_t cvMillivolts =
-    (sequencerCV * 5000) / 2047;
+    (sequencerCV * cv1MaximumMillivolts) / 2047;
 
 CVOut1Millivolts(cvMillivolts);
 
@@ -1175,6 +1209,11 @@ uint32_t midiLedTicks = 0;
     float envelope = 0.0f;
     float envelopeCoefficient = 1.0f;
     int32_t sequencerCV = 0;
+
+    // Plage CV1 OUT : 0 = 0-1V, ... 4 = 0-5V.
+    // 0-5V est la valeur par défaut.
+    uint8_t cv1RangeIndex = 4;
+    bool cv1RangePickupActive = true;
 
     ClockSource currentClockSource = ClockSource::None;
     bool midiActiveCached = false;
