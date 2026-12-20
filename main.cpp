@@ -1226,7 +1226,7 @@ const int32_t quantizedCVMillivolts =
         cv1MaximumMillivolts
     );
 
-CVOut1Millivolts(quantizedCVMillivolts);
+CVOut1Millivolts(quantizedCVMillivolts - 2);
 
         // En mode Down, tous les pas sont joués.
         // Y contrôle alors le tempo et non le Skip.
