@@ -487,6 +487,7 @@ if (source != ClockSource::Midi
             externalSubstepPeriod = 0;
             externalPulseSeen = false;
             externalPpqnPulseCount = 0;
+            externalPpqnReferenceSeen = false;
             externalDivisionPulseCount = 0;
             externalIntermediateStepsRemaining = 0;
             externalRatioResetPending = false;
@@ -581,11 +582,21 @@ stepPeriodSamples = internalPeriod;
         LedOn(3);
         led4Remaining = 480;
 
-        // Référence indépendante du rapport : une noire toutes les
-        // 24 impulsions reçues sur Pulse 1 (horloge 24 PPQN).
-        ++externalPpqnPulseCount;
+        // La première impulsion établit la référence temporelle.
+        // On attend ensuite 24 intervalles complets : le premier
+        // événement arrive donc sur la 25e impulsion reçue.
+        if (!externalPpqnReferenceSeen)
+        {
+            externalPpqnReferenceSeen = true;
+            externalPpqnPulseCount = 0;
+        }
+        else
+        {
+            ++externalPpqnPulseCount;
+        }
 
-        if (externalPpqnPulseCount >= 24u)
+        if (externalPpqnReferenceSeen &&
+            externalPpqnPulseCount >= 24u)
         {
             externalPpqnPulseCount = 0;
 
@@ -1124,7 +1135,8 @@ bool controlPickupInitialized = false;
     uint32_t lastExternalPulseSample = 0;
     uint32_t nextExternalStepSample = 0;
     uint32_t externalSubstepPeriod = 0;
-    uint32_t externalPpqnPulseCount = 0; // 24 impulsions = 1 noire.
+    uint32_t externalPpqnPulseCount = 0; // Intervalles PPQN depuis l'impulsion de référence.
+    bool externalPpqnReferenceSeen = false;
     uint32_t externalDivisionPulseCount = 0; // Noires depuis le dernier reset de rapport.
     uint32_t externalIntermediateStepsRemaining = 0;
     uint8_t externalRatioIndex = 5; // ×1 par défaut au démarrage.
